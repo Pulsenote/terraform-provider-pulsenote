@@ -1,0 +1,104 @@
+name: Tests
+
+# The job names (build, golangci-lint, docs, test) are the status contexts that
+# branch protection on main requires (infrastructure repo,
+# terraform/GitHub/terraform-provider-pulsenote). Renaming a job means
+# changing that list in the same breath, or every PR waits on a check that
+# never reports.
+
+on:
+  pull_request:
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go mod download
+      - run: go build -v .
+      - run: go vet ./...
+
+  golangci-lint:
+    name: golangci-lint
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
+
+  # The docs under docs/ are generated from the schema and examples/ +
+  # templates/. A schema change without `go generate ./...` fails here, so the
+  # registry never shows docs that disagree with the provider.
+  docs:
+    name: docs
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: go mod tidy
+      - run: go generate ./...
+      - run: go tool tfplugindocs validate
+      - name: Fail on drift
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::Generated files are out of date. Run 'go mod tidy && go generate ./...' and commit the result."
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::go generate created files that are not committed."
+            exit 1
+          fi
+
+  # Unit tests: real Terraform runs against an in-process fake API. The
+  # acceptance tests (TestAcc*) skip here: they need TF_ACC=1 and a
+  # PULSENOTE_API_KEY, and are run by hand against a test account.
+  test:
+    name: test
+    needs: build
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: go test -v -cover -timeout 10m ./...

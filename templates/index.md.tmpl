@@ -1,0 +1,35 @@
+---
+page_title: "Pulsenote Provider"
+description: |-
+  Manage Pulsenote sending domains, Pulsecheck monitors, alerting, status pages, chat destinations and e-mail templates.
+---
+
+# Pulsenote Provider
+
+[Pulsenote](https://pulsenote.eu) is an EU transactional e-mail API with uptime monitoring (Pulsecheck).
+This provider manages the parts of an account that belong in version control:
+
+- sending domains, with their DNS records ready to feed into `cloudflare_dns_record`, `aws_route53_record` or any other DNS provider;
+- Pulsecheck HTTP and heartbeat monitors, alert channels, escalation policies and public status pages;
+- chat and webhook destinations for `POST /api/v1/messages`;
+- e-mail templates, one resource per locale.
+
+Sending e-mail is not a Terraform concern and is not part of the provider; use the API or an SDK.
+
+## Authentication
+
+Create an API key in the dashboard under **Settings → API keys** and pass it as `api_key`, or, better, in the
+`PULSENOTE_API_KEY` environment variable so it stays out of the configuration. An API key acts for its account
+(organisation); every resource is created in that account. Plan limits apply exactly as in the dashboard:
+a create that would exceed one fails with the API's explanation.
+
+{{ tffile "examples/provider/provider.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Behaviour worth knowing
+
+- **Deleted outside Terraform.** A resource that no longer exists is removed from state on refresh, and the next apply creates it again.
+- **Retries.** Answers 429 and 5xx are retried with exponential backoff (honouring `Retry-After`). A create (POST) is retried only on 429, 502 and 503, which mean the request was not processed; a 500 or 504 might have created the resource.
+- **Secrets the API never returns** (alert channel webhook URLs, destination URLs and tokens) are kept in state from your configuration and marked sensitive. Changes made outside Terraform to these cannot be detected.
+- **Account-wide flags.** `is_default` on a domain or escalation policy moves the flag from whichever one had it. Set it on one resource at most.

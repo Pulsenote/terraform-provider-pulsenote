@@ -1,0 +1,31 @@
+# Based on the linters HashiCorp's terraform-provider-scaffolding-framework enables.
+version: "2"
+linters:
+  default: none
+  enable:
+    - copyloopvar
+    - durationcheck
+    - errcheck
+    - forcetypeassert
+    - godot
+    - govet
+    - ineffassign
+    - makezero
+    - misspell
+    - nilerr
+    - predeclared
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - usetesting
+  exclusions:
+    rules:
+      # The fake API decodes JSON it wrote itself.
+      - path: _test\.go
+        linters:
+          - forcetypeassert
+formatters:
+  enable:
+    - gofmt
+    - goimports

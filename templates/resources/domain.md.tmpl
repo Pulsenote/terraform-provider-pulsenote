@@ -1,0 +1,40 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+With Cloudflare:
+
+{{ tffile "examples/resources/pulsenote_domain/resource.tf" }}
+
+With Route 53 (MX values carry their priority in the value there):
+
+```terraform
+resource "aws_route53_record" "pulsenote" {
+  for_each = pulsenote_domain.mail.dns_record_map
+
+  zone_id = var.route53_zone_id
+  name    = each.value.name
+  type    = each.value.type
+  ttl     = 300
+  records = [each.value.type == "MX" ? "${each.value.priority} ${each.value.value}" : each.value.value]
+}
+```
+
+~> If a TXT record already exists at one of these names (an SPF record at `mail.<domain>`, an existing DMARC policy), merge the values rather than adding a second record: two SPF strings at one name disable SPF, and two DMARC records are invalid.
+
+Verification runs on Pulsenote's side: it re-checks pending domains every few minutes, and `status` becomes `VERIFIED` on a later refresh once the ownership TXT record and DKIM are visible.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+{{ codefile "shell" "examples/resources/pulsenote_domain/import.sh" }}

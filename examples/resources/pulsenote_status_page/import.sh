@@ -1,0 +1,1 @@
+terraform import pulsenote_status_page.public 5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9

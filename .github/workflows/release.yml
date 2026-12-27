@@ -1,0 +1,62 @@
+name: Release
+
+# Builds the provider for every platform, signs SHA256SUMS with GPG and
+# uploads everything to the GitHub Release the Terraform Registry reads.
+#
+# Normally called by release-please.yml right after it creates the tag and
+# the Release: a Release made with GITHUB_TOKEN emits no `release` or tag
+# `push` event, so a tag-triggered workflow alone would never run for an
+# automated release. The tag trigger is kept for a tag pushed by a person, and
+# workflow_dispatch to rebuild an existing tag.
+#
+# Needs repository secrets GPG_PRIVATE_KEY (ASCII-armoured private key) and
+# PASSPHRASE. The public half of that key must be added in the Terraform
+# Registry (namespace settings → Signing keys) before the first release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.1.0"
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Import GPG key
+        id: import_gpg
+        uses: crazy-max/ghaction-import-gpg@v7
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

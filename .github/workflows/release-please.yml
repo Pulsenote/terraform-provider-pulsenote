@@ -1,0 +1,49 @@
+name: release-please
+
+# Merging to main does not release. release-please keeps a "Release PR" open
+# that bumps the version and CHANGELOG.md from the conventional commits since
+# the last release; merging THAT PR creates the vX.Y.Z tag and the GitHub
+# Release, and this workflow then runs release.yml against the tag to build,
+# sign and attach the artifacts.
+#
+# Versions: the first release is 0.1.0 (`initial-version`). Before 1.0, a
+# breaking change (`feat!:`) bumps the minor instead of going to 1.0.0
+# (`bump-minor-pre-major`), a `feat` bumps the minor and a `fix` the patch.
+#
+# ⚠️ release-please needs to open PRs. If the org disallows "GitHub Actions
+# creating PRs", set a repo secret RELEASE_PLEASE_TOKEN (a GitHub App token or
+# PAT with contents:write + pull-requests:write); it is picked up automatically.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    outputs:
+      released: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: rp
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  release:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.released == 'true' }}
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets: inherit
